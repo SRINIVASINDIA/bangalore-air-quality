@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bangalore Air Quality</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Bangalore air quality</h1>
+  <span id="updated">Loading...</span>
+</header>
+<main>
+  <div id="map" aria-label="Map of air quality across Bangalore"></div>
+  <section id="panel">
+    <p id="alertBar" role="alert" hidden></p>
+    <h2 id="place">Loading...</h2>
+    <div class="reading">
+      <div id="aqi">--</div>
+      <div>
+        <div id="cat"></div>
+        <div class="sub">US AQI right now</div>
+      </div>
+    </div>
+    <div class="scale" aria-hidden="true">
+      <i></i><i></i><i></i><i></i><i></i><i></i><b id="needle"></b>
+    </div>
+    <p id="advice"></p>
+    <p id="best"></p>
+    <dl class="poll">
+      <div><dt>PM2.5</dt><dd id="pm25">--</dd></div>
+      <div><dt>PM10</dt><dd id="pm10">--</dd></div>
+      <div><dt>NO2</dt><dd id="no2">--</dd></div>
+      <div><dt>Ozone</dt><dd id="o3">--</dd></div>
+    </dl>
+    <p class="note">Pollutants in &micro;g/m&sup3;. Tap any area pin, or tap the map to check a spot.</p>
+
+    <h3>Alerts</h3>
+    <div class="alert-row">
+      <label>Area <select id="watch"></select></label>
+      <label>Alert at AQI <input id="thr" type="number" min="25" max="500" value="100"></label>
+      <button id="enable" type="button">Turn on alerts</button>
+    </div>
+    <p class="note">Alerts run while this page is open, and refresh every 30 minutes.</p>
+
+    <h3>About the data</h3>
+    <p class="note">Air quality data by <a href="https://open-meteo.com/">Open-Meteo.com</a>, based on CAMS (Copernicus Atmosphere Monitoring Service) forecasts. Values are modeled on a coarse grid of roughly 45 km, so nearby areas look alike. They are estimates, not ground-station readings. Map &copy; OpenStreetMap contributors.</p>
+  </section>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
