@@ -1,41 +1,44 @@
+/* global L, AqiCore */
+'use strict';
+
 const API = 'https://air-quality-api.open-meteo.com/v1/air-quality';
+const GEOCODE_API = 'https://nominatim.openstreetmap.org/search';
 const REFRESH_MS = 30 * 60 * 1000;
 const ALERT_GAP_MS = 3 * 60 * 60 * 1000;
-const STORE_KEY = 'aq-alert-v1';
+const STORE_KEY = 'aq-alert-v2';
 
 const AREAS = [
-  { name: 'City Center', lat: 12.9767, lon: 77.5713 },
+  { name: 'City Center (Majestic)', lat: 12.9767, lon: 77.5713 },
   { name: 'Whitefield', lat: 12.9698, lon: 77.7500 },
   { name: 'Electronic City', lat: 12.8452, lon: 77.6602 },
   { name: 'Koramangala', lat: 12.9352, lon: 77.6245 },
   { name: 'Hebbal', lat: 13.0358, lon: 77.5970 },
   { name: 'Yelahanka', lat: 13.1007, lon: 77.5963 },
   { name: 'Jayanagar', lat: 12.9250, lon: 77.5938 },
-  { name: 'Peenya', lat: 13.0285, lon: 77.5197 },
+  { name: 'Peenya Industrial Area', lat: 13.0285, lon: 77.5197 },
   { name: 'Kengeri', lat: 12.9174, lon: 77.4833 },
   { name: 'Marathahalli', lat: 12.9591, lon: 77.6974 }
 ];
 
-const BANDS = [
-  { max: 50, name: 'Good', color: '#2e9e4f', fg: '#ffffff', advice: 'Air is clean. Outdoor exercise is fine.' },
-  { max: 100, name: 'Moderate', color: '#e6b800', fg: '#14202b', advice: 'Fine for most people. If you are unusually sensitive, go easy on long, hard workouts outdoors.' },
-  { max: 150, name: 'Unhealthy for sensitive groups', color: '#f08a24', fg: '#14202b', advice: 'Children, older adults and people with asthma or heart or lung conditions should cut back on outdoor exertion.' },
-  { max: 200, name: 'Unhealthy', color: '#d93a3a', fg: '#ffffff', advice: 'Everyone should reduce long outdoor exertion. Move workouts indoors, and wear a fitted N95 mask if you must be out.' },
-  { max: 300, name: 'Very unhealthy', color: '#8f3f97', fg: '#ffffff', advice: 'Avoid outdoor exercise and keep windows closed.' },
-  { max: Infinity, name: 'Hazardous', color: '#7e0023', fg: '#ffffff', advice: 'Stay indoors. Use an air purifier if you have one.' }
-];
-
 const $ = (id) => document.getElementById(id);
-const band = (v) => BANDS.find((b) => v <= b.max);
-const num = (v) => (v == null ? '--' : Math.round(v));
+const formatNum = (v) => (v == null ? '--' : Math.round(v));
 
-const items = AREAS.map((a) => ({ ...a, d: null, marker: null }));
-let shown = items[0];
-let dropped = null;
+const hubs = AREAS.map((area) => ({ ...area, data: null, marker: null }));
+let activeHub = hubs[0];
+let customPin = null;
 
-let cfg = { on: false, area: 0, thr: 100, last: 0 };
-try { cfg = { ...cfg, ...JSON.parse(localStorage.getItem(STORE_KEY)) }; } catch (err) { /* storage unavailable */ }
-const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(cfg)); } catch (err) { /* ignore */ } };
+let config = { on: false, area: 0, thr: 100, last: 0, scale: 'IN' };
+try { config = { ...config, ...JSON.parse(localStorage.getItem(STORE_KEY)) }; } catch (_) {}
+
+function saveConfig() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(config)); } catch (_) {}
+}
+
+function getEffectiveAqi(data) {
+  if (!data || !data.current) return { aqi: null, prominent: null };
+  if (config.scale === 'US') return { aqi: data.current.us_aqi ?? null, prominent: null };
+  return AqiCore.computeIndianAqi(data.current);
+}
 
 const map = L.map('map').setView([12.9716, 77.5946], 11);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -44,7 +47,7 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
 }).addTo(map);
 
 async function fetchPoints(points) {
-  const q = new URLSearchParams({
+  const params = new URLSearchParams({
     latitude: points.map((p) => p.lat).join(','),
     longitude: points.map((p) => p.lon).join(','),
     current: 'us_aqi,pm2_5,pm10,nitrogen_dioxide,ozone',
@@ -52,144 +55,178 @@ async function fetchPoints(points) {
     forecast_days: '2',
     timezone: 'Asia/Kolkata'
   });
-  const res = await fetch(API + '?' + q.toString());
-  if (!res.ok) throw new Error('Open-Meteo returned HTTP ' + res.status);
+  const res = await fetch(`${API}?${params.toString()}`);
+  if (!res.ok) throw new Error(`Open-Meteo HTTP ${res.status}`);
   const json = await res.json();
   return Array.isArray(json) ? json : [json];
 }
 
-function pin(item) {
-  const v = item.d && item.d.current ? item.d.current.us_aqi : null;
-  const b = v == null ? { color: '#888', fg: '#fff' } : band(v);
-  const icon = L.divIcon({
-    className: 'pin',
-    html: '<span style="background:' + b.color + ';color:' + b.fg + '">' + num(v) + '</span>',
-    iconSize: [36, 36]
-  });
-  if (item.marker) {
-    item.marker.setIcon(icon);
+function renderMarker(hub) {
+  const { aqi } = getEffectiveAqi(hub.data);
+  const bandInfo = aqi == null ? { color: '#888888', fg: '#ffffff' } : AqiCore.getAqiBand(aqi, config.scale);
+  const badge = document.createElement('span');
+  badge.style.background = bandInfo.color;
+  badge.style.color = bandInfo.fg;
+  badge.textContent = formatNum(aqi);
+  const icon = L.divIcon({ className: 'pin', html: badge.outerHTML, iconSize: [36, 36] });
+
+  if (hub.marker) {
+    hub.marker.setIcon(icon);
   } else {
-    item.marker = L.marker([item.lat, item.lon], { icon, title: item.name })
-      .addTo(map)
-      .on('click', () => show(item));
+    hub.marker = L.marker([hub.lat, hub.lon], { icon, title: hub.name }).addTo(map).on('click', () => renderHubPanel(hub));
   }
 }
 
-function bestHour(d) {
-  const t = d.hourly.time, v = d.hourly.us_aqi;
-  const from = d.current.time.slice(0, 13);
-  let best = null, n = 0;
-  for (let i = 0; i < t.length && i < v.length; i++) {
-    if (t[i] < from || v[i] == null) continue;
-    if (++n > 24) break;
-    if (!best || v[i] < best.v) best = { t: t[i], v: v[i] };
-  }
-  return best;
+function renderCitySummary() {
+  const readings = hubs.map((h) => ({ name: h.name, aqi: getEffectiveAqi(h.data).aqi }));
+  const summary = AqiCore.summarizeCityRankings(readings);
+  if (!summary.cleanest || !summary.worst) { $('citySummary').textContent = ''; return; }
+  $('citySummary').textContent = `Bengaluru Avg: ${summary.average} | Cleanest: ${summary.cleanest.name} (${Math.round(summary.cleanest.aqi)}) | Highest: ${summary.worst.name} (${Math.round(summary.worst.aqi)})`;
 }
 
-function show(item) {
-  shown = item;
-  $('place').textContent = item.name;
-  const cur = item.d && item.d.current;
-  if (!cur || cur.us_aqi == null) {
+function renderHubPanel(hub) {
+  activeHub = hub;
+  $('place').textContent = hub.name;
+  $('scaleLabel').textContent = config.scale === 'IN' ? 'CPCB NAQI right now' : 'US EPA AQI right now';
+  const cur = hub.data && hub.data.current;
+  const { aqi, prominent } = getEffectiveAqi(hub.data);
+
+  if (!cur || aqi == null) {
     $('aqi').textContent = '--';
     $('cat').textContent = 'No data';
-    $('advice').textContent = 'Could not load a reading for this spot.';
+    $('advice').textContent = 'Could not load a reading for this location.';
     $('best').textContent = '';
     return;
   }
-  const b = band(cur.us_aqi);
-  $('aqi').textContent = Math.round(cur.us_aqi);
-  $('aqi').style.background = b.color;
-  $('aqi').style.color = b.fg;
-  $('cat').textContent = b.name;
-  $('advice').textContent = b.advice;
-  $('needle').style.left = Math.min(cur.us_aqi, 500) / 5 + '%';
-  $('pm25').textContent = num(cur.pm2_5);
-  $('pm10').textContent = num(cur.pm10);
-  $('no2').textContent = num(cur.nitrogen_dioxide);
-  $('o3').textContent = num(cur.ozone);
-  const best = item.d.hourly ? bestHour(item.d) : null;
+
+  const bandInfo = AqiCore.getAqiBand(aqi, config.scale);
+  $('aqi').textContent = Math.round(aqi);
+  $('aqi').style.background = bandInfo.color;
+  $('aqi').style.color = bandInfo.fg;
+  $('cat').textContent = prominent ? `${bandInfo.name} · Primary: ${prominent}` : bandInfo.name;
+  $('advice').textContent = bandInfo.advice;
+  $('needle').style.left = `${Math.min(aqi, 500) / 5}%`;
+
+  $('pm25').textContent = formatNum(cur.pm2_5);
+  $('pm10').textContent = formatNum(cur.pm10);
+  $('no2').textContent = formatNum(cur.nitrogen_dioxide);
+  $('o3').textContent = formatNum(cur.ozone);
+
+  const best = AqiCore.findCleanestHour(hub.data);
   if (best) {
-    const day = best.t.slice(0, 10) === cur.time.slice(0, 10) ? '' : ' tomorrow';
-    $('best').textContent = 'Cleanest hour in the next 24 hours: ' + best.t.slice(11, 16) + day + ' (AQI ' + Math.round(best.v) + ').';
+    const isTomorrow = best.time.slice(0, 10) !== cur.time.slice(0, 10);
+    $('best').textContent = `Cleanest window in next 24h: ${best.time.slice(11, 16)}${isTomorrow ? ' tomorrow' : ''} (US AQI ${Math.round(best.value)}).`;
   } else {
     $('best').textContent = '';
   }
 }
 
-function checkAlert() {
+function runAlertCheck() {
   const bar = $('alertBar');
   bar.hidden = true;
-  if (!cfg.on) return;
-  const it = items[cfg.area];
-  const v = it && it.d && it.d.current ? it.d.current.us_aqi : null;
-  if (v == null || v < cfg.thr) return;
-  const msg = it.name + ' AQI is ' + Math.round(v) + ' (' + band(v).name + '), at or above your limit of ' + cfg.thr + '.';
-  bar.textContent = 'Alert: ' + msg;
+  const targetHub = hubs[config.area];
+  if (!targetHub) return;
+  const { aqi } = getEffectiveAqi(targetHub.data);
+  const result = AqiCore.evaluateAlert(config, aqi, targetHub.name, Date.now(), ALERT_GAP_MS, config.scale);
+  if (!result.active) return;
+
+  bar.textContent = `Alert: ${result.message}`;
   bar.hidden = false;
-  if ('Notification' in window && Notification.permission === 'granted' && Date.now() - cfg.last > ALERT_GAP_MS) {
-    new Notification('Air quality alert', { body: msg });
-    cfg.last = Date.now();
-    save();
+  if (result.shouldNotify && 'Notification' in window && Notification.permission === 'granted') {
+    new Notification('Bengaluru Air Quality Alert', { body: result.message });
+    config.last = Date.now();
+    saveConfig();
   }
 }
 
-async function refresh() {
+async function inspectCoordinates(label, lat, lon) {
+  const point = { name: label, lat, lon, data: null, marker: null };
+  try {
+    point.data = (await fetchPoints([point]))[0];
+    if (customPin && customPin.marker) map.removeLayer(customPin.marker);
+    customPin = point;
+    renderMarker(point);
+    renderHubPanel(point);
+    map.setView([lat, lon], 13);
+  } catch (err) {
+    console.error(err);
+    $('updated').textContent = 'Could not check that location.';
+  }
+}
+
+async function refreshAll() {
   $('updated').textContent = 'Updating...';
   try {
-    const res = await fetchPoints(items);
-    items.forEach((it, i) => { it.d = res[i]; pin(it); });
-    show(shown);
-    $('updated').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    checkAlert();
+    const results = await fetchPoints(hubs);
+    hubs.forEach((hub, idx) => { hub.data = results[idx]; renderMarker(hub); });
+    if (customPin) renderMarker(customPin);
+    renderCitySummary();
+    renderHubPanel(activeHub);
+    $('updated').textContent = `Updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    runAlertCheck();
   } catch (err) {
     console.error(err);
-    $('updated').textContent = 'Could not load data. Will retry.';
+    $('updated').textContent = 'Offline or API unavailable. Will retry.';
   }
 }
 
-map.on('click', async (e) => {
-  const item = { name: 'Dropped pin (' + e.latlng.lat.toFixed(3) + ', ' + e.latlng.lng.toFixed(3) + ')', lat: e.latlng.lat, lon: e.latlng.lng, d: null, marker: null };
+map.on('click', (e) => inspectCoordinates(`Pinned (${e.latlng.lat.toFixed(3)}, ${e.latlng.lng.toFixed(3)})`, e.latlng.lat, e.latlng.lng));
+
+$('searchForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const query = $('searchInput').value.trim();
+  if (!query) return;
+  $('updated').textContent = 'Searching...';
   try {
-    item.d = (await fetchPoints([item]))[0];
-    if (dropped && dropped.marker) map.removeLayer(dropped.marker);
-    dropped = item;
-    pin(item);
-    show(item);
+    const res = await fetch(`${GEOCODE_API}?format=json&limit=1&q=${encodeURIComponent(`${query}, Bengaluru, India`)}`);
+    const matches = await res.json();
+    if (!matches.length) { $('updated').textContent = `No match found for "${query}".`; return; }
+    const shortName = matches[0].display_name.split(',')[0];
+    await inspectCoordinates(shortName, Number(matches[0].lat), Number(matches[0].lon));
+    $('updated').textContent = `Showing ${shortName}`;
   } catch (err) {
     console.error(err);
-    $('updated').textContent = 'Could not check that spot.';
+    $('updated').textContent = 'Location search failed.';
   }
 });
 
-function syncAlertUI() {
-  $('watch').value = String(cfg.area);
-  $('thr').value = cfg.thr;
-  $('enable').textContent = cfg.on ? 'Turn off alerts' : 'Turn on alerts';
+function syncControls() {
+  $('scaleSelect').value = config.scale;
+  $('watch').value = String(config.area);
+  $('thr').value = config.thr;
+  $('enable').textContent = config.on ? 'Turn off alerts' : 'Turn on alerts';
 }
 
-items.forEach((it, i) => {
-  const o = document.createElement('option');
-  o.value = String(i);
-  o.textContent = it.name;
-  $('watch').appendChild(o);
+hubs.forEach((hub, idx) => {
+  const opt = document.createElement('option');
+  opt.value = String(idx);
+  opt.textContent = hub.name;
+  $('watch').appendChild(opt);
 });
-syncAlertUI();
+syncControls();
+
+$('scaleSelect').addEventListener('change', () => {
+  config.scale = $('scaleSelect').value;
+  saveConfig();
+  hubs.forEach(renderMarker);
+  if (customPin) renderMarker(customPin);
+  renderCitySummary();
+  renderHubPanel(activeHub);
+  runAlertCheck();
+});
 
 $('enable').addEventListener('click', async () => {
-  cfg.on = !cfg.on;
-  cfg.area = Number($('watch').value);
-  cfg.thr = Number($('thr').value) || 100;
-  if (cfg.on && 'Notification' in window && Notification.permission === 'default') {
-    await Notification.requestPermission();
-  }
-  save();
-  syncAlertUI();
-  checkAlert();
+  config.on = !config.on;
+  config.area = Number($('watch').value);
+  config.thr = Number($('thr').value) || 100;
+  if (config.on && 'Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
+  saveConfig();
+  syncControls();
+  runAlertCheck();
 });
-$('watch').addEventListener('change', () => { cfg.area = Number($('watch').value); save(); checkAlert(); });
-$('thr').addEventListener('change', () => { cfg.thr = Number($('thr').value) || 100; save(); checkAlert(); });
 
-refresh();
-setInterval(refresh, REFRESH_MS);
+$('watch').addEventListener('change', () => { config.area = Number($('watch').value); saveConfig(); runAlertCheck(); });
+$('thr').addEventListener('change', () => { config.thr = Number($('thr').value) || 100; saveConfig(); runAlertCheck(); });
+
+refreshAll();
+setInterval(refreshAll, REFRESH_MS);

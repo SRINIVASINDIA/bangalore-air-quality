@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bangalore Air Quality</title>
+<title>Bangalore Air Quality Assistant</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
@@ -12,24 +12,35 @@
 </head>
 <body>
 <header>
-  <h1>Bangalore air quality</h1>
-  <span id="updated">Loading...</span>
+  <h1>Bangalore air quality assistant</h1>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <label for="scaleSelect" style="font-size:0.85rem">Index:
+      <select id="scaleSelect" aria-label="Select Air Quality Index Standard">
+        <option value="IN" selected>India CPCB NAQI</option>
+        <option value="US">US EPA AQI</option>
+      </select>
+    </label>
+    <span id="updated">Loading...</span>
+  </div>
 </header>
 <main>
-  <div id="map" aria-label="Map of air quality across Bangalore"></div>
+  <div id="map" aria-label="Interactive air quality map across Bengaluru"></div>
   <section id="panel">
     <p id="alertBar" role="alert" hidden></p>
+    <form id="searchForm" class="alert-row" style="margin-bottom:12px">
+      <input id="searchInput" type="search" placeholder="Search Bengaluru area (e.g. Indiranagar, HSR)..." aria-label="Search Bengaluru neighborhood" style="flex:1;min-width:160px">
+      <button type="submit">Check</button>
+    </form>
+    <p id="citySummary" class="note" style="margin-bottom:10px"></p>
     <h2 id="place">Loading...</h2>
     <div class="reading">
       <div id="aqi">--</div>
       <div>
         <div id="cat"></div>
-        <div class="sub">US AQI right now</div>
+        <div class="sub" id="scaleLabel">CPCB NAQI right now</div>
       </div>
     </div>
-    <div class="scale" aria-hidden="true">
-      <i></i><i></i><i></i><i></i><i></i><i></i><b id="needle"></b>
-    </div>
+    <div class="scale" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><b id="needle"></b></div>
     <p id="advice"></p>
     <p id="best"></p>
     <dl class="poll">
@@ -38,21 +49,20 @@
       <div><dt>NO2</dt><dd id="no2">--</dd></div>
       <div><dt>Ozone</dt><dd id="o3">--</dd></div>
     </dl>
-    <p class="note">Pollutants in &micro;g/m&sup3;. Tap any area pin, or tap the map to check a spot.</p>
-
-    <h3>Alerts</h3>
+    <p class="note">Pollutants in &micro;g/m&sup3;. Tap any hub marker, search a locality, or tap anywhere on the map.</p>
+    <h3>Threshold Alerts</h3>
     <div class="alert-row">
       <label>Area <select id="watch"></select></label>
       <label>Alert at AQI <input id="thr" type="number" min="25" max="500" value="100"></label>
       <button id="enable" type="button">Turn on alerts</button>
     </div>
-    <p class="note">Alerts run while this page is open, and refresh every 30 minutes.</p>
-
-    <h3>About the data</h3>
-    <p class="note">Air quality data by <a href="https://open-meteo.com/">Open-Meteo.com</a>, based on CAMS (Copernicus Atmosphere Monitoring Service) forecasts. Values are modeled on a coarse grid of roughly 45 km, so nearby areas look alike. They are estimates, not ground-station readings. Map &copy; OpenStreetMap contributors.</p>
+    <p class="note">Monitors your selected hub every 30 minutes and sends browser notifications when AQI exceeds your threshold.</p>
+    <h3>Methodology &amp; Data</h3>
+    <p class="note">Real-time pollutant concentrations (PM2.5, PM10, NO2, O3) and 24-hour hourly forecasts powered by <a href="https://open-meteo.com/">Open-Meteo</a> (CAMS atmospheric model). Computes official Indian Central Pollution Control Board (CPCB) sub-indices alongside US EPA AQI. Map &copy; OpenStreetMap contributors.</p>
   </section>
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="aqi-core.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
