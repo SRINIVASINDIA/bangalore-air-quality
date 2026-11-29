@@ -1,6 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { computeCpcbSubIndex, computeIndianAqi, getAqiBand, findCleanestHour, evaluateAlert, summarizeCityRankings } = require('../aqi-core.js');
+const {
+  computeCpcbSubIndex,
+  computeIndianAqi,
+  getAqiBand,
+  findCleanestHour,
+  evaluateAlert,
+  summarizeCityRankings,
+  buildGenAiPrompt
+} = require('../aqi-core.js');
 
 test('computeCpcbSubIndex calculates official CPCB breakpoints accurately', () => {
   assert.equal(computeCpcbSubIndex('pm2_5', 0), 0);
@@ -75,4 +83,20 @@ test('summarizeCityRankings identifies cleanest, worst, and citywide average', (
   assert.equal(summary.cleanest.name, 'Cubbon Park');
   assert.equal(summary.worst.name, 'Peenya');
   assert.equal(summary.average, 115);
+});
+
+test('buildGenAiPrompt grounds user questions in live pollutant telemetry', () => {
+  const prompt = buildGenAiPrompt('Is it safe to cycle now?', {
+    location: 'Whitefield',
+    aqi: 142,
+    scale: 'CPCB NAQI',
+    category: 'Moderately Polluted',
+    prominent: 'PM2.5',
+    pollutants: { pm2_5: 72, pm10: 110, nitrogen_dioxide: 35, ozone: 40 },
+    cleanestWindow: '04:00 tomorrow (US AQI 52)'
+  });
+  assert.match(prompt, /Location: Whitefield/);
+  assert.match(prompt, /142/);
+  assert.match(prompt, /PM2\.5=72/);
+  assert.match(prompt, /Is it safe to cycle now\?/);
 });

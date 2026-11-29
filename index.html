@@ -27,11 +27,14 @@
   <div id="map" aria-label="Interactive air quality map across Bengaluru"></div>
   <section id="panel">
     <p id="alertBar" role="alert" hidden></p>
+
     <form id="searchForm" class="alert-row" style="margin-bottom:12px">
       <input id="searchInput" type="search" placeholder="Search Bengaluru area (e.g. Indiranagar, HSR)..." aria-label="Search Bengaluru neighborhood" style="flex:1;min-width:160px">
       <button type="submit">Check</button>
     </form>
+
     <p id="citySummary" class="note" style="margin-bottom:10px"></p>
+
     <h2 id="place">Loading...</h2>
     <div class="reading">
       <div id="aqi">--</div>
@@ -50,6 +53,17 @@
       <div><dt>Ozone</dt><dd id="o3">--</dd></div>
     </dl>
     <p class="note">Pollutants in &micro;g/m&sup3;. Tap any hub marker, search a locality, or tap anywhere on the map.</p>
+
+    <h3>GenAI Health &amp; Commute Advisor</h3>
+    <div class="alert-row" style="margin-bottom:8px">
+      <input id="geminiKey" type="password" placeholder="Optional: Gemini API Key (AIza...)" aria-label="Gemini API Key" style="flex:1;min-width:160px">
+    </div>
+    <form id="aiForm" class="alert-row">
+      <input id="aiQuestion" type="text" placeholder="Ask AI: e.g. Safe for a 5km run with mild asthma?" aria-label="Ask GenAI Air Quality Advisor" style="flex:1;min-width:160px">
+      <button id="aiAskBtn" type="submit">Ask AI</button>
+    </form>
+    <div id="aiResponse" class="note" style="margin-top:8px;padding:10px;border-left:3px solid #2e9e4f;background:rgba(46,158,79,0.08)" hidden></div>
+
     <h3>Threshold Alerts</h3>
     <div class="alert-row">
       <label>Area <select id="watch"></select></label>
@@ -57,8 +71,9 @@
       <button id="enable" type="button">Turn on alerts</button>
     </div>
     <p class="note">Monitors your selected hub every 30 minutes and sends browser notifications when AQI exceeds your threshold.</p>
+
     <h3>Methodology &amp; Data</h3>
-    <p class="note">Real-time pollutant concentrations (PM2.5, PM10, NO2, O3) and 24-hour hourly forecasts powered by <a href="https://open-meteo.com/">Open-Meteo</a> (CAMS atmospheric model). Computes official Indian Central Pollution Control Board (CPCB) sub-indices alongside US EPA AQI. Map &copy; OpenStreetMap contributors.</p>
+    <p class="note">Real-time pollutant concentrations (PM2.5, PM10, NO2, O3) and 24-hour hourly forecasts powered by <a href="https://open-meteo.com/">Open-Meteo</a> (CAMS atmospheric model). Computes official Indian Central Pollution Control Board (CPCB) sub-indices alongside US EPA AQI, paired with Gemini GenAI contextual recommendations. Map &copy; OpenStreetMap contributors.</p>
   </section>
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>

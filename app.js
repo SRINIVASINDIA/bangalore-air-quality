@@ -3,6 +3,7 @@
 
 const API = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 const GEOCODE_API = 'https://nominatim.openstreetmap.org/search';
+const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 const REFRESH_MS = 30 * 60 * 1000;
 const ALERT_GAP_MS = 3 * 60 * 60 * 1000;
 const STORE_KEY = 'aq-alert-v2';
@@ -120,6 +121,87 @@ function renderHubPanel(hub) {
     $('best').textContent = '';
   }
 }
+
+function generateLocalGroundedSynthesis(question, ctx) {
+  const qLower = question.toLowerCase();
+  const isSensitive = /asthma|child|kid|elder|senior|heart|lung|pregnant|breath/.test(qLower);
+  const isOutdoor = /run|jog|cycl|walk|outdoor|exercise|sport|play|commut|bike/.test(qLower);
+  const aqiVal = ctx.aqi != null ? Math.round(ctx.aqi) : null;
+
+  if (aqiVal == null) {
+    return `Live sensor telemetry for ${ctx.location} is currently unavailable. Please select an active hub on the map before asking for a tailored recommendation.`;
+  }
+
+  const riskNote = aqiVal > 200
+    ? `At ${ctx.scale} ${aqiVal} (${ctx.category}) driven by ${ctx.prominent || 'particulates'} (${ctx.pollutants.pm2_5 ?? '--'} µg/m³ PM2.5), outdoor exposure poses high respiratory strain.`
+    : aqiVal > 100
+      ? `In ${ctx.location}, current ${ctx.scale} is ${aqiVal} (${ctx.category}) with ${ctx.prominent || 'PM2.5'} at ${ctx.pollutants.pm2_5 ?? '--'} µg/m³.`
+      : `${ctx.location} currently has favorable air quality at ${ctx.scale} ${aqiVal} (${ctx.category}).`;
+
+  const actionNote = isSensitive && aqiVal > 100
+    ? 'Because you mentioned respiratory sensitivity, keep exertion light, carry rescue medication, and wear a fitted N95 mask outdoors.'
+    : isOutdoor && aqiVal > 150
+      ? 'Shift vigorous cardio indoors or reschedule for your cleanest 24-hour window.'
+      : isOutdoor
+        ? 'Moderate outdoor activity is reasonable right now, though pacing intensity near main traffic corridors is recommended.'
+        : 'Keep cross-ventilation open during cleaner hours and monitor threshold alerts if pollution rises.';
+
+  const timingNote = ctx.cleanestWindow ? ` Best upcoming outdoor slot: ${ctx.cleanestWindow}.` : '';
+  return `${riskNote} ${actionNote}${timingNote}`;
+}
+
+$('aiForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const question = $('aiQuestion').value.trim();
+  const box = $('aiResponse');
+  if (!question) {
+    box.hidden = false;
+    box.textContent = 'Please enter a health, commute, or outdoor activity question first.';
+    return;
+  }
+
+  const cur = activeHub.data && activeHub.data.current;
+  const { aqi, prominent } = getEffectiveAqi(activeHub.data);
+  const bandInfo = aqi != null ? AqiCore.getAqiBand(aqi, config.scale) : { name: 'Unavailable' };
+  const ctx = {
+    location: activeHub.name,
+    aqi,
+    scale: config.scale === 'IN' ? 'CPCB NAQI' : 'US EPA AQI',
+    category: bandInfo.name,
+    prominent,
+    pollutants: cur || {},
+    cleanestWindow: $('best').textContent.replace('Cleanest window in next 24h: ', '')
+  };
+
+  box.hidden = false;
+  box.textContent = 'Analyzing live telemetry with GenAI Advisor...';
+  $('aiAskBtn').disabled = true;
+
+  const apiKey = $('geminiKey').value.trim();
+  try {
+    if (apiKey) {
+      const prompt = AqiCore.buildGenAiPrompt(question, ctx);
+      const res = await fetch(`${GEMINI_API}?key=${encodeURIComponent(apiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+      });
+      if (!res.ok) throw new Error(`Gemini API HTTP ${res.status}`);
+      const payload = await res.json();
+      const text = payload?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!text) throw new Error('Empty response from Gemini');
+      box.textContent = `Gemini AI (${ctx.location}): ${text.trim()}`;
+    } else {
+      await new Promise((r) => setTimeout(r, 400));
+      box.textContent = `AI Advisor (${ctx.location}): ${generateLocalGroundedSynthesis(question, ctx)}`;
+    }
+  } catch (err) {
+    console.error(err);
+    box.textContent = `AI Advisor (${ctx.location} — fallback): ${generateLocalGroundedSynthesis(question, ctx)}`;
+  } finally {
+    $('aiAskBtn').disabled = false;
+  }
+});
 
 function runAlertCheck() {
   const bar = $('alertBar');

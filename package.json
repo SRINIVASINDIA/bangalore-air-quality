@@ -1,7 +1,7 @@
 {
   "name": "bangalore-air-quality-assistant",
-  "version": "1.1.0",
-  "description": "Urban Air Quality Assistant for Bengaluru with CPCB NAQI & US AQI analytics, 24-hour cleanest window forecasting, and threshold alerts.",
+  "version": "1.2.0",
+  "description": "GenAI-powered Urban Air Quality Assistant for Bengaluru with CPCB NAQI & US AQI analytics, 24-hour cleanest window forecasting, Gemini AI Health/Commute Advisor, and threshold alerts.",
   "scripts": {
     "test": "node --test tests/*.test.js",
     "start": "python -m http.server 8000"
@@ -11,6 +11,8 @@
     "bangalore",
     "cpcb",
     "naqi",
+    "gemini-ai",
+    "genai",
     "open-meteo",
     "leaflet"
   ],

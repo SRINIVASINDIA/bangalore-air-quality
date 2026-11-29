@@ -106,5 +106,33 @@
     return { cleanest: sorted[0], worst: sorted[sorted.length - 1], average: Math.round(sum / valid.length) };
   }
 
-  return { US_BANDS, IN_BANDS, CPCB_BREAKPOINTS, computeCpcbSubIndex, computeIndianAqi, getAqiBand, findCleanestHour, evaluateAlert, summarizeCityRankings };
+  /**
+   * Builds a structured prompt grounding Gemini in real-time Bengaluru telemetry.
+   */
+  function buildGenAiPrompt(userQuestion, context) {
+    const { location, aqi, scale, category, prominent, pollutants, cleanestWindow } = context;
+    return [
+      'You are an Urban Air Quality & Health Advisor for Bengaluru, India.',
+      `Location: ${location}`,
+      `Current AQI (${scale}): ${aqi ?? 'Unavailable'} (${category || 'Unknown'})`,
+      `Primary Pollutant: ${prominent || 'N/A'}`,
+      `Pollutant Concentrations (µg/m³): PM2.5=${pollutants?.pm2_5 ?? '--'}, PM10=${pollutants?.pm10 ?? '--'}, NO2=${pollutants?.nitrogen_dioxide ?? '--'}, O3=${pollutants?.ozone ?? '--'}`,
+      `Cleanest 24h Window: ${cleanestWindow || 'Not available'}`,
+      `User Question: "${userQuestion}"`,
+      'Provide a concise, practical, personalized 3-sentence recommendation referencing the exact numbers above.'
+    ].join('\n');
+  }
+
+  return {
+    US_BANDS,
+    IN_BANDS,
+    CPCB_BREAKPOINTS,
+    computeCpcbSubIndex,
+    computeIndianAqi,
+    getAqiBand,
+    findCleanestHour,
+    evaluateAlert,
+    summarizeCityRankings,
+    buildGenAiPrompt
+  };
 }));
